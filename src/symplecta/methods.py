@@ -254,10 +254,10 @@ class Rattle(Shake):
         con = system.constraints
         g1 = con.jac(q1)
         minv_g1t = np.column_stack([system.velocity(row) for row in g1])
-        a = (h / 2) * (g1 @ minv_g1t)
+        a = g1 @ minv_g1t
         rhs = g1 @ system.velocity(p1_unc)
         mu = cho_solve(_factor_spd(a), rhs)
-        return q1, p1_unc - (h / 2) * (g1.T @ mu)
+        return q1, p1_unc - g1.T @ mu
 
 
 class ImplicitMidpoint:

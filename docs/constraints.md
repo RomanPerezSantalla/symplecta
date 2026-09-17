@@ -247,14 +247,22 @@ We now substitute $p_1$ into the missing constraint:
 
 $$G_1M^{-1}\Bigl[p_1^{\mathrm{unc}}-\tfrac h2G_1^{\top}\mu\Bigr]=0
 \qquad\Longrightarrow\qquad
-\tfrac h2\,G_1M^{-1}G_1^{\top}\,\mu=G_1M^{-1}p_1^{\mathrm{unc}}
-\qquad\Longrightarrow\qquad
-\mu = \bigl[\tfrac h2 G_1M^{-1}G_1^{\top} \bigr]^{-1} G_1M^{-1}p_1^{\mathrm{unc}}
+G_1M^{-1}G_1^{\top}\,\bigl(\tfrac h2\mu\bigr)=G_1M^{-1}p_1^{\mathrm{unc}}
 $$
 
+Notice that $\mu$ only ever appears multiplied by $\tfrac h2$, both here and in $p_1$, so we solve for that product
+directly and the step size drops out altogether:
+
+$$
+p_1 = p_1^{\mathrm{unc}} - G_1^{\top}\bigl[G_1M^{-1}G_1^{\top}\bigr]^{-1}G_1M^{-1}p_1^{\mathrm{unc}}
+$$
+
+The final stage is a projection of the momentum onto the momenta the velocity constraint allows, whatever $h$ is.
+
 And once again we are faced with a linear system, but this time, the matrix of the system is symmetric and 
-positive definite with no approximation needed. This means we can always use Cholesky directly.
-Once we have $\mu$, we just update $p_1$ and return $q_1$, $p_1$.
+positive definite with no approximation needed. This means we can always use Cholesky directly. That is only true
+because $\tfrac h2$ was taken out of the matrix; otherwise, if the timestep were negative, the matrix would not be
+positive definite. Once we have $\tfrac h2\mu$, we just update $p_1$ and return $q_1$, $p_1$.
 
 ### 3. Comparison with SHAKE
 
@@ -318,9 +326,9 @@ applies. These are the names that only appear here:
 | $p_1^{\mathrm{unc}}$ | `p1_unc` | what `Shake.step` returns as its momentum, i.e. the unprojected half-kick |
 | $G_1 = G(q_1)$ | `g1` | the Jacobian again, but at the *new* position, so it is re-evaluated |
 | $M^{-1}G_1^{\top}$ | `minv_g1t` | built column by column, since `velocity` expects a 1-D momentum |
-| $\tfrac h2 G_1M^{-1}G_1^{\top}$ | `a` | the system matrix, factored by the same helper SHAKE uses |
+| $G_1M^{-1}G_1^{\top}$ | `a` | the system matrix, factored by the same helper SHAKE uses, positive definite|
 | $G_1M^{-1}p_1^{\mathrm{unc}}$ | `rhs` | the violation being cancelled |
-| $\mu$ | `mu` | one solve, no loop, so there is no iterate to accumulate |
+| $\tfrac h2\mu$ | `mu` | one solve, no loop, no iterate to accumulate |
 
 Notice there is no loop, no `tol` and no `newton` in this stage as all of those belong to stage one, and
 `Rattle` only accepts them because it inherits from `Shake`.

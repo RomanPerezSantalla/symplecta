@@ -76,6 +76,45 @@ def test_backward_integration_retraces_a_forward_run():
     assert bw.p[0, -1] == pytest.approx(p0[0], abs=1e-12)
 
 
+# symmetric methods undo themselves when run backwards; the others only return
+# to within the error of the method
+SYMMETRIC = {"verlet", "yoshida4", "yoshida6", "yoshida8", "rattle",
+             "implicit_midpoint"}
+
+
+def _problem_for(name):
+    """The test problem that matches a method's interface."""
+    cls = METHODS[name]
+    if cls.interface == "general":
+        return NONSEP, NONSEP_Q0, NONSEP_P0
+    if cls.handles_constraints:
+        q0, p0 = pendulum_state()
+        return PENDULUM, q0, p0
+    return SHO, np.array([1.0]), np.array([0.3])
+
+
+# SHAKE's own endpoint momentum is not tangent to the constraint, so starting a
+# run from it warns. That is SHAKE's known weakness, not a failure here.
+@pytest.mark.filterwarnings("ignore:p0 is not tangent:RuntimeWarning")
+@pytest.mark.parametrize("name", sorted(METHODS))
+def test_every_method_integrates_backwards(name):
+    """Regression: RATTLE put h inside the matrix it Cholesky-factored.
+
+    A negative step made that matrix negative definite, so every backward
+    RATTLE run failed with a misleading "rank deficient" error. Only verlet
+    was ever run backwards in the suite.
+    """
+    prob, q0, p0 = _problem_for(name)
+    fw = solve((0.0, 2.0), q0, p0, method=name, h=0.01, **prob)
+    bw = solve((2.0, 0.0), fw.q[:, -1], fw.p[:, -1], method=name, h=0.01,
+               **prob)
+    assert bw.success
+    assert bw.t[0] == pytest.approx(2.0)
+    assert bw.t[-1] == pytest.approx(0.0)
+    gap = max(np.abs(bw.q[:, -1] - q0).max(), np.abs(bw.p[:, -1] - p0).max())
+    assert gap < (1e-10 if name in SYMMETRIC else 5e-2)
+
+
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
