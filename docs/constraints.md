@@ -259,7 +259,7 @@ Once we have $\mu$, we just update $p_1$ and return $q_1$, $p_1$.
 ### 3. Comparison with SHAKE
 
 The whole point of RATTLE is the constraint SHAKE leaves out, so that is what we should compare. Integrating the
-rigid pendulum released from 50 degrees, for 20 time units with $h=0.01$:
+rigid pendulum released from 50 degrees, for 20 time units with $h=0.01$ and `tol=1e-11`:
 
 | | max $\lvert g(q)\rvert$ | max $\lvert G(q)M^{-1}p\rvert$ | force evaluations |
 | --- | --- | --- | --- |
@@ -292,6 +292,21 @@ So SHAKE is second order in position but only **first** order in momentum, while
 As RATTLE's extra stage costs one more Jacobian evaluation and one small solve per step and nothing else, 
 there is not much reason to prefer SHAKE since you usually also need the $p$ coordinates. If you don't need them
 at all you could make an argument for using SHAKE but if in doubt, just default to RATTLE.
+
+One caveat applies to both. Everything above is measured at the grid points, which is where the constraints are
+actually enforced. Output requested in between through `t_eval` comes from a spline interpolation.
+Sampling the same pendulum halfway between every pair of grid points:
+
+| | max $\lvert g(q)\rvert$ | max $\lvert G(q)M^{-1}p\rvert$ |
+| --- | --- | --- |
+| SHAKE, `t_eval` midpoints | 8.746e-08 | 1.682e-01 |
+| RATTLE, `t_eval` midpoints | 8.746e-08 | 8.296e-08 |
+
+The matching $\lvert g(q)\rvert$ column is due to RATTLE only correcting the momentum, not the position.
+
+The position constraint rises to about $10^{-7}$ for both, whatever `tol` was, and RATTLE's velocity constraint
+goes from machine precision to the same level. If you need the constraints to hold at certain times you need to choose
+$h$ accordingly.
 
 ### 4. Notation in the code
 

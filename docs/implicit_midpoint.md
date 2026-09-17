@@ -71,6 +71,9 @@ One important note, the symplecticity belongs to the *converged* fixed point, no
 iteration. If you stop early you have an explicit method, so if the method does not converge you cannot simply
 recover the last iteration as it would not be symplectic.
 
+Like Verlet, the step is symmetric: swap its start and end and flip the sign of $h$ and you get the same equations
+back. The same argument about odd error terms applies, so implicit midpoint is second order.
+
 ## The cost and the tolerance
 
 Every iteration evaluates both partials, and a step takes several iterations, so this is much more expensive than
@@ -96,6 +99,6 @@ The implementation is `ImplicitMidpoint.step`, in `src/symplecta/methods.py`.
 | the new iterate | `qn`, `pn` | both computed from the old one before either is replaced |
 | stopping test | `change`, `self.tol` | how far the iterate moved, not a residual |
 | iteration cap | `self.max_iter` | exceeded means raise, never return early |
-| the reflection | `2 * qmid - q, 2 * pmid - p` | the last line of the step |
+| recovering the step | `2 * qmid - q, 2 * pmid - p` | the last line of the step |
 
 Both lines of the loop read the same `qmid, pmid` and only then overwrite them.

@@ -121,7 +121,9 @@ papers.
 - **Structure-aware inputs.** The solver takes `q`, `p` and a force rather than a flattened `fun(t, y)`, because
   the methods need the two halves of $H$ separately.
 - **`t_eval` by interpolation.** Output at arbitrary times comes from interpolating the fixed grid afterwards,
-  not from dense output per step.
+  not from dense output per step. The spline degree follows the method's order, so the output converges at the
+  same order as the grid, but the energy band and the constraints only hold at grid points. If you need them at
+  your output times, choose `h` so those times land on the grid and take every n-th point instead.
 - **Small and medium systems.** Few-body mechanics and small molecular toys. Force fields, GPU kernels and
   large-scale MD are [OpenMM's](https://openmm.org/) job, not this one.
 

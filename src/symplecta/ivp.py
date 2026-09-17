@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import make_interp_spline
 from scipy.linalg import LinAlgError, cho_factor, cho_solve
 
 from symplecta.methods import METHODS
@@ -208,7 +208,7 @@ def _check_initial_state(system, q0, p0):
         )
 
 
-def _interpolate(t_eval, t_grid, q, p, energy):
+def _interpolate(t_eval, t_grid, q, p, energy, system, order):
     """
     Resolve off-grid output times by interpolating the fixed grid.
     """
@@ -220,11 +220,18 @@ def _interpolate(t_eval, t_grid, q, p, energy):
             f"t_eval values {t_eval[outside][:3]} lie outside the integrated "
             f"interval [{lo}, {hi}]"
         )
-    order = np.argsort(t_grid)
-    x = t_grid[order]
-    q_e = CubicSpline(x, q[:, order], axis=1)(t_eval)
-    p_e = CubicSpline(x, p[:, order], axis=1)(t_eval)
-    e_e = None if energy is None else CubicSpline(x, energy[order])(t_eval)
+    idx = np.argsort(t_grid)
+    x = t_grid[idx]
+    k = max(1, min(max(3, order - 1), len(x) - 1)) # Never less than cubic which is what v0.1.0 had
+    q_e = make_interp_spline(x, q[:, idx], k=k, axis=1)(t_eval)
+    p_e = make_interp_spline(x, p[:, idx], k=k, axis=1)(t_eval)
+    if energy is None:
+        e_e = None
+    else:
+        e_e = np.array([
+            system.energy(t_eval[j], q_e[:, j], p_e[:, j])
+            for j in range(t_eval.size)
+        ])
     return t_eval, q_e, p_e, e_e
 
 
@@ -582,7 +589,7 @@ def solve_symplectic_ivp(
                 f"{message}"
             )
         t_grid, q_out, p_out, e_out = _interpolate(
-            t_eval, t_grid, q_out, p_out, e_out
+            t_eval, t_grid, q_out, p_out, e_out, system, integrator.order
         )
 
     return SymplecticResult(
