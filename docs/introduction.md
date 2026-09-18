@@ -142,9 +142,11 @@ the Taylor series at order 2 so we have no idea what goes on from $O(h^3)$ upwar
 the failure of non-symplectic methods to conserve energy over long times, 
 more so than showing that symplectic methods work.
 
-Symplectic methods in general preserve *exactly* a nearby Hamiltonian to the original one
+Symplectic methods in general preserve a nearby Hamiltonian to the original one
 (think of this new Hamiltonian as $H + O(h^k)$ with $k$ being the method's order) and that is what keeps the energy 
-bounded in a band around the original.
+bounded in a band around the original. It is important to note that this is an approximation as this new Hamiltonian 
+is the product of a series that does not converge, therefore there is a small accumulated error due to round-off over 
+very long times that is noticeable on higher order methods as they do not deliver the accuracy that would be expected.
 
 Therefore, to answer the original question in this section, the problem is that standard methods do not conserve
 energy. If you are integrating for a long time, and you care about the energy, use one of these methods; 

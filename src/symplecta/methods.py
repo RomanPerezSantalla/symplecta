@@ -214,6 +214,9 @@ class Shake:
         q1 = q_unc
         residual = con.g(q1)
         for _ in range(self.max_iter):
+            if not np.isfinite(residual).all():
+                # diverged
+                break
             if np.max(np.abs(residual)) <= self.tol:
                 break
             if _chol is None:
@@ -222,7 +225,8 @@ class Shake:
                 lam = lam + cho_solve(_chol, residual)
             q1 = q_unc - shift @ lam
             residual = con.g(q1)
-        else:
+
+        if not np.max(np.abs(residual)) <= self.tol:
             hint = "" if _chol is None else (
                 " Try newton='exact', which converges over a wider range of h."
             )

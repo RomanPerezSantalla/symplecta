@@ -6,7 +6,8 @@ If you have integrated an orbit or a pendulum for a long time with a general-pur
 the energy slowly climb or decay even though there is no driving or dampening. That is not a bug in the
 solver, and it does not go away by taking smaller steps, it is what a method that does not respect the structure
 of Hamilton's equations does. The methods here respect the structure, and their energy error stays in a band instead of
-drifting, however long you run them.
+drifting. That bound needs a small enough step, and it holds over runs far longer than you are likely to need,
+but not forever, the round-off error keeps accumulating.
 
 `scipy.integrate.solve_ivp` ships only general-purpose adaptive solvers (RK45, RK23, DOP853, Radau, BDF, LSODA)
 and none of them are symplectic. We try to fill that gap while keeping a similar structure to scipy for ease of use.

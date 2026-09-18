@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from helpers import PENDULUM, SHO, SHO_P0, SHO_Q0, observed_order, pendulum_state
+from symplecta import ivp
 from symplecta import solve_symplectic_ivp as solve
 
 HS = (0.4, 0.2, 0.1, 0.05)
@@ -70,3 +71,26 @@ def test_interpolated_points_leave_the_constraint_manifold():
 
     assert on < 1e-9
     assert off < 1e-6      # far looser than on-grid, and that is the point
+
+
+def test_interpolation_degree_stays_odd_on_short_grids(monkeypatch):
+    """Regression: capping the degree at the grid size could land on an even one.
+
+    scipy 1.10, the floor declared in pyproject.toml, builds its not-a-knot
+    interpolant for odd degrees only, so an even degree is a crash for anyone
+    on the oldest version we claim to support. It happens whenever a
+    high-order method is asked for t_eval output over very few steps.
+    """
+    seen = []
+    real = ivp.make_interp_spline
+
+    def spy(x, y, k, **kwargs):
+        seen.append(k)
+        return real(x, y, k=k, **kwargs)
+
+    monkeypatch.setattr(ivp, "make_interp_spline", spy)
+    for method, n_steps in (("yoshida6", 4), ("yoshida8", 6), ("verlet", 4)):
+        solve((0.0, 1.0), SHO_Q0, SHO_P0, method=method, n_steps=n_steps,
+              t_eval=np.array([0.3]), **SHO)
+    assert seen
+    assert all(k % 2 == 1 for k in seen), seen

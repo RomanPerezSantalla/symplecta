@@ -34,17 +34,34 @@ BAND_STEPS = {
 
 @pytest.mark.parametrize("name", EXPLICIT)
 def test_energy_stays_bounded_over_a_long_run(name):
-    """Bounded, not merely small: the end must sit inside the same band.
+    """Small, as opposed to bounded, which is the test below.
 
     Explicit Euler on this problem multiplies energy by (1 + h^2) every
     step, so it would fail by an enormous margin rather than marginally.
     """
     r = solve((0.0, 400.0), SHO_Q0, SHO_P0, method=name, h=0.02, **SHO)
-    e0 = r.energy[0]
-    band = energy_band(r)
-    assert band < 0.05 * e0
-    # no secular drift: the last value is not clinging to an extreme
-    assert abs(r.energy[-1] - e0) <= band
+    assert energy_band(r) < 0.05 * r.energy[0]
+
+
+@pytest.mark.parametrize("name", EXPLICIT)
+def test_the_band_does_not_grow_with_run_length(name):
+    """The property the library exists for, and the easiest to fake a test for.
+
+    Comparing the first and last energy of one run proves nothing, since every
+    finite sequence sits inside its own range. A drifting method widens its
+    band in proportion to the time integrated, so the way to catch it is to
+    integrate for longer and watch whether the band follows.
+
+    h is deliberately coarse. At a fine step the two highest-order methods sit
+    on the round-off floor, where the band does creep up with run length.
+    """
+    short = energy_band(
+        solve((0.0, 400.0), SHO_Q0, SHO_P0, method=name, h=0.1, **SHO)
+    )
+    longer = energy_band(
+        solve((0.0, 1600.0), SHO_Q0, SHO_P0, method=name, h=0.1, **SHO)
+    )
+    assert longer < 1.5 * short
 
 
 @pytest.mark.parametrize("name", EXPLICIT)
@@ -103,11 +120,22 @@ def test_energy_is_none_unless_asked_for():
 
 
 def test_non_separable_energy_is_bounded():
+    """Bounded means it does not grow with the time integrated.
+
+    Comparing the first and last energy of one run cannot show that, since
+    any finite sequence lies inside its own range.
+    """
     r = solve((0.0, 200.0), NONSEP_Q0, NONSEP_P0, method="implicit_midpoint",
               h=0.01, **NONSEP)
     assert r.success
     assert energy_band(r) < 1e-4
-    assert abs(r.energy[-1] - r.energy[0]) <= energy_band(r)
+
+    short, longer = (
+        energy_band(solve((0.0, tf), NONSEP_Q0, NONSEP_P0,
+                          method="implicit_midpoint", h=0.02, **NONSEP))
+        for tf in (100.0, 400.0)
+    )
+    assert longer < 1.5 * short
 
 
 def test_finite_difference_gradients_match_exact_ones():

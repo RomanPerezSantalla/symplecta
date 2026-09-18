@@ -16,13 +16,23 @@ class _Counted:
     Wrap a callable so the driver can report how often it was evaluated.
     """
 
-    __slots__ = ("fn", "n")
+    __slots__ = ("fn", "n", "name")
 
-    def __init__(self, fn):
+    def __init__(self, fn, name):
         self.fn = fn
         self.n = 0
+        self.name = name
 
     def __call__(self, *args):
+        # a method can evaluate the force more than once per step, so a state
+        # that went non-finite partway through reaches user code before the
+        # driver looks at it again. Checked here, it never does. args[0] is t,
+        # which the driver generates itself
+        for arg in args[1:]:
+            if not np.isfinite(arg).all():
+                raise RuntimeError(
+                    f"{self.name} would be evaluated at a non-finite state"
+                )
         self.n += 1
         return self.fn(*args)
 
@@ -128,10 +138,12 @@ def _build_system(force, mass, potential, dHdq, dHdp, hamiltonian, constraints):
                 "constraints are only supported for separable systems"
             )
         if dHdq is not None and dHdp is not None:
-            counters = [_Counted(dHdq), _Counted(dHdp)]
+            counters = [_Counted(dHdq, "dHdq"), _Counted(dHdp, "dHdp")]
             return GeneralSystem(counters[0], counters[1], hamiltonian), counters
 
-        counted = _Counted(hamiltonian) if hamiltonian is not None else None
+        counted = (
+            _Counted(hamiltonian, "hamiltonian") if hamiltonian is not None else None
+        )
         return (
             GeneralSystem(dHdq=dHdq, dHdp=dHdp, hamiltonian=counted),
             [] if counted is None else [counted],
@@ -145,7 +157,7 @@ def _build_system(force, mass, potential, dHdq, dHdp, hamiltonian, constraints):
                 "constraints must be a Constraints instance or a mapping with "
                 "'g' and 'jac' keys"
             ) from exc
-    counted = _Counted(force)
+    counted = _Counted(force, "force")
     system = SeparableSystem(
         force=counted,
         mass=1.0 if mass is None else mass,
@@ -190,6 +202,9 @@ def _check_initial_state(system, q0, p0):
     """
     A constrained run has to start on the manifold.
     """
+    for name, value in (("q0", q0), ("p0", p0)):
+        if not np.isfinite(value).all():
+            raise ValueError(f"{name} contains non-finite values")
     if not system.is_constrained:
         return
     violation = np.max(np.abs(system.constraints.g(q0)))
@@ -213,6 +228,8 @@ def _interpolate(t_eval, t_grid, q, p, energy, system, order):
     Resolve off-grid output times by interpolating the fixed grid.
     """
     t_eval = _as_1d("t_eval", t_eval)
+    if not np.isfinite(t_eval).all():
+        raise ValueError("t_eval contains non-finite values")
     lo, hi = min(t_grid[0], t_grid[-1]), max(t_grid[0], t_grid[-1])
     outside = (t_eval < lo - 1e-12) | (t_eval > hi + 1e-12)
     if outside.any():
@@ -222,7 +239,9 @@ def _interpolate(t_eval, t_grid, q, p, energy, system, order):
         )
     idx = np.argsort(t_grid)
     x = t_grid[idx]
-    k = max(1, min(max(3, order - 1), len(x) - 1)) # Never less than cubic which is what v0.1.0 had
+    # never below the cubic v0.1.0 used
+    k = min(max(3, order - 1), len(x) - 1)
+    k = max(1, k - 1 if k % 2 == 0 else k)
     q_e = make_interp_spline(x, q[:, idx], k=k, axis=1)(t_eval)
     p_e = make_interp_spline(x, p[:, idx], k=k, axis=1)(t_eval)
     if energy is None:
@@ -569,6 +588,10 @@ def solve_symplectic_ivp(
             # a step that could not converge is a failed integration, not a
             # crash: keep what was computed and report where it stopped
             success, message, reached = False, f"step {k} at t={t_grid[k]:.6g}: {exc}", k
+            break
+        if not (np.isfinite(q).all() and np.isfinite(p).all()):
+            success, reached = False, k
+            message = f"non-finite state after step {k} at t={t_grid[k + 1]:.6g}"
             break
         q_out[:, k + 1], p_out[:, k + 1] = q, p
         if e_out is not None:

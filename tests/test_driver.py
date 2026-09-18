@@ -157,6 +157,94 @@ def test_t_eval_outside_the_interval_is_rejected():
         solve((0.0, 1.0), SHO_Q0, SHO_P0, h=0.01, t_eval=[0.5, 2.0], **SHO)
 
 
+def test_non_finite_inputs_are_rejected():
+    """NaN compares false against everything, so range checks let it through."""
+    with pytest.raises(ValueError, match="q0 contains non-finite"):
+        solve((0.0, 1.0), np.array([np.nan]), np.array([0.0]),
+              force=lambda t, q: -q, h=0.1)
+    with pytest.raises(ValueError, match="t_eval contains non-finite"):
+        solve((0.0, 1.0), SHO_Q0, SHO_P0, h=0.01,
+              t_eval=np.array([np.nan]), **SHO)
+
+
+def test_a_run_that_goes_non_finite_is_a_failure_not_a_result():
+    """Regression: overflow gave NaN trajectories reported as success.
+
+    Nothing raises when a step overflows, so the state turns non-finite and
+    stays that way to the end. h here is far past the stability limit of the
+    oscillator on purpose; the same thing happens to a force with a
+    singularity in it.
+    """
+    with np.errstate(all="ignore"):
+        r = solve((0.0, 3999.0), np.array([1.0]), np.array([0.0]),
+                  force=lambda t, q: -q, method="verlet", h=3.0)
+    assert not r.success
+    assert "non-finite" in r.message
+    # what is returned is the part that was still finite
+    assert np.isfinite(r.q).all()
+    assert np.isfinite(r.p).all()
+
+
+def test_a_non_finite_step_stops_before_the_next_callback():
+    """Regression: the check ran once at the end instead of after each step.
+
+    A force entitled to reject nonsense was handed the NaN state and raised
+    out of the solver, instead of the run coming back as a failed one.
+    """
+    def strict(t, q):
+        if not np.isfinite(q).all():
+            raise ValueError("force got a non-finite q")
+        return -q
+
+    with np.errstate(all="ignore"):
+        r = solve((0.0, 3999.0), np.array([1.0]), np.array([0.0]),
+                  force=strict, method="verlet", h=3.0)
+    assert not r.success
+    assert "non-finite" in r.message
+    assert np.isfinite(r.q).all()
+
+
+@pytest.mark.parametrize("name", ["verlet", "yoshida4", "yoshida6", "yoshida8"])
+def test_the_force_is_never_evaluated_at_a_non_finite_state(name):
+    """Regression: these methods evaluate the force several times per step.
+
+    The first evaluation can leave the state non-finite, and the second was
+    handed it long before the driver's between-step check ran. A force
+    entitled to reject nonsense then raised straight out of the solver.
+    """
+    def fussy(t, q):
+        np.asarray_chkfinite(q)
+        return np.full_like(q, np.nan)
+
+    r = solve((0.0, 1.0), np.array([1.0]), np.array([0.0]),
+              force=fussy, method=name, n_steps=2)
+    assert not r.success
+    assert "non-finite" in r.message
+    assert np.isfinite(r.q).all()
+
+
+def test_a_later_failure_does_not_hide_an_earlier_non_finite_state():
+    """Regression: the end-of-run check was skipped once anything else failed.
+
+    The run then came back reporting the later failure, with the NaN still
+    sitting in the trajectory it returned.
+    """
+    calls = {"n": 0}
+
+    def gives_up_late(t, q):
+        calls["n"] += 1
+        if calls["n"] > 1000:
+            raise RuntimeError("force gave up")
+        return -q
+
+    with np.errstate(all="ignore"):
+        r = solve((0.0, 3999.0), np.array([1.0]), np.array([0.0]),
+                  force=gives_up_late, method="verlet", h=3.0)
+    assert not r.success
+    assert "non-finite" in r.message
+    assert np.isfinite(r.q).all()
+
+
 # --- choosing a method --------------------------------------------------
 
 

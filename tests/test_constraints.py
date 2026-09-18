@@ -43,10 +43,20 @@ def test_position_constraint_holds_without_drifting(name):
 
 @pytest.mark.parametrize("name", ["shake", "rattle"])
 def test_constrained_methods_conserve_energy(name):
+    """Small, and staying small: a drifting method widens with the run.
+
+    Comparing the first and last energy of a single run proves nothing, since
+    both sit inside the band by construction.
+    """
     q0, p0 = pendulum_state()
     r = solve((0.0, 100.0), q0, p0, method=name, h=0.005, tol=1e-11, **PENDULUM)
     assert energy_band(r) < 1e-3
-    assert abs(r.energy[-1] - r.energy[0]) <= energy_band(r)
+
+    short, longer = (
+        energy_band(solve((0.0, tf), q0, p0, method=name, h=0.01, **PENDULUM))
+        for tf in (50.0, 200.0)
+    )
+    assert longer < 1.5 * short
 
 
 def test_rattle_enforces_the_hidden_constraint_and_shake_does_not():
@@ -82,7 +92,9 @@ def test_exact_newton_converges_where_frozen_does_not():
     """At coarse steps the frozen Jacobian stops contracting."""
     q0, p0 = pendulum_state()
     kw = dict(method="shake", h=0.5, tol=1e-10, **PENDULUM)
-    assert not solve((0.0, 20.0), q0, p0, newton="frozen", **kw).success
+    # the frozen iteration diverges to overflow here, which is the point of it
+    with np.errstate(all="ignore"):
+        assert not solve((0.0, 20.0), q0, p0, newton="frozen", **kw).success
     assert solve((0.0, 20.0), q0, p0, newton="exact", **kw).success
 
 
@@ -127,3 +139,23 @@ def test_rattle_is_a_shake():
     """Stage one is SHAKE verbatim, which is why the options are inherited."""
     assert issubclass(Rattle, Shake)
     assert Rattle(tol=1e-8, max_iter=7, newton="exact").newton == "exact"
+
+
+@pytest.mark.parametrize("name", ["shake", "rattle"])
+def test_converging_on_the_last_permitted_iteration_is_accepted(name):
+    """Regression: the loop raised whenever it ran to its iteration limit.
+
+    A linear constraint is solved exactly by one Newton update, so with
+    max_iter=1 the residual is at round-off by the time the loop ends. The
+    old `for ... else` raised anyway, because it only tested convergence
+    before an update and never after the last one.
+    """
+    linear = {
+        "force": lambda t, q: np.array([1.0, -9.81]),   # pushes off the plane
+        "constraints": {"g": lambda q: np.array([q[0] - 0.5]),
+                        "jac": lambda q: np.array([[1.0, 0.0]])},
+    }
+    q0, p0 = np.array([0.5, 0.0]), np.array([0.0, 0.0])
+    r = solve((0.0, 0.1), q0, p0, method=name, h=0.01, max_iter=1, **linear)
+    assert r.success, r.message
+    assert abs(r.q[0, -1] - 0.5) < 1e-12
