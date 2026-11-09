@@ -7,7 +7,7 @@ name = "symplecta"
 dynamic = ["version"]
 description = "Symplectic and geometric integrators for Hamiltonian systems, complementing scipy.integrate.solve_ivp"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Roman" }]
 keywords = ["symplectic", "integrator", "hamiltonian", "verlet", "leapfrog", "ode", "RATTLE", "SHAKE"]
