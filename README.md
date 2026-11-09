@@ -14,7 +14,7 @@ and none of them are symplectic. We try to fill that gap while keeping a similar
 
 ## Status
 
-Pre-alpha. All eight methods and `solve_symplectic_ivp` work, and the test suite checks convergence order, energy
+Pre-alpha. All ten methods and `solve_symplectic_ivp` work, and the test suite checks convergence order, energy
 behavior and constraint satisfaction for each of them. The API may still move.
 
 ## Install
@@ -90,12 +90,15 @@ the same `(n_dof, n_points)` array layout, so `res.q[0]` is the trajectory of th
 | `shake` | 2 | force, mass, constraints | 2 force evaluations, one nonlinear solve |
 | `rattle` | 2 | force, mass, constraints | as SHAKE plus one linear solve |
 | `implicit_midpoint` | 2 | dHdq and dHdp, or hamiltonian | several gradient evaluations |
+| `rattle4` | 4 | force, mass, constraints | five RATTLE steps |
+| `implicit_midpoint4` | 4 | dHdq and dHdp, or hamiltonian | five implicit midpoint steps |
 
 `verlet` is the sensible default for a separable system. `yoshida4` costs one more force evaluation and buys
 about three orders of magnitude in the energy band, and `yoshida6` is worth its seven for a long run. Given a
 fixed budget of force evaluations rather than a fixed step, the gains are smaller than that table suggests;
 [the methods document][methods-doc] compares them at equal cost. `rattle` is preferable to `shake` in basically
-every scenario.
+every scenario. For more accuracy on a constrained or non-separable problem, `rattle4` and `implicit_midpoint4` go to
+fourth order at five times the cost per step.
 
 The solver refuses combinations that would quietly give you the wrong answer, rather than running them.
 Unallowed combinations are: an explicit method on a non-separable Hamiltonian, an unconstrained method on a 

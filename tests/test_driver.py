@@ -79,7 +79,7 @@ def test_backward_integration_retraces_a_forward_run():
 # symmetric methods undo themselves when run backwards; the others only return
 # to within the error of the method
 SYMMETRIC = {"verlet", "yoshida4", "yoshida6", "yoshida8", "rattle",
-             "implicit_midpoint"}
+             "implicit_midpoint", "rattle4", "implicit_midpoint4"}
 
 
 def _problem_for(name):

@@ -3,7 +3,16 @@
 import numpy as np
 import pytest
 
-from helpers import PENDULUM, ROD, energy_band, pendulum_state
+from helpers import (
+    PENDULUM,
+    PENDULUM_ANGLE,
+    ROD,
+    angle_state,
+    angle_to_cartesian,
+    energy_band,
+    observed_order,
+    pendulum_state,
+)
 from symplecta import Constraints, SeparableSystem
 from symplecta import solve_symplectic_ivp as solve
 from symplecta.methods import Rattle, Shake
@@ -159,3 +168,39 @@ def test_converging_on_the_last_permitted_iteration_is_accepted(name):
     r = solve((0.0, 0.1), q0, p0, method=name, h=0.01, max_iter=1, **linear)
     assert r.success, r.message
     assert abs(r.q[0, -1] - 0.5) < 1e-12
+
+
+def test_rattle4_holds_both_constraints_and_is_fourth_order_in_p():
+    """The test that would catch a SHAKE version being added.
+
+    Composing SHAKE gets fourth order in q, which SHAKE and RATTLE share, but p
+    stays first order and the hidden constraint is off by 0.14. Only p tells
+    them apart.
+    """
+    tf = 2.0
+    th0, pth0 = angle_state()
+    fine = solve((0.0, tf), th0, pth0, method="yoshida4", h=1e-4,
+                 **PENDULUM_ANGLE)
+    _, p_exact = angle_to_cartesian(fine.q[:, -1], fine.p[:, -1])
+
+    q0, p0 = pendulum_state()
+    system = SeparableSystem(force=PENDULUM["force"], constraints=CON)
+    hs = (0.02, 0.01, 0.005)
+    errors = []
+    for h in hs:
+        r = solve((0.0, tf), q0, p0, method="rattle4", h=h, tol=1e-13,
+                  **PENDULUM)
+        assert _violations(r) < 1e-12
+        assert _hidden(r, system) < 1e-13
+        errors.append(np.linalg.norm(r.p[:, -1] - p_exact))
+    assert observed_order(hs, errors) == pytest.approx(4, abs=0.25)
+
+
+def test_rattle4_energy_band_does_not_grow_with_run_length():
+    q0, p0 = pendulum_state()
+    short, longer = (
+        energy_band(solve((0.0, tf), q0, p0, method="rattle4", h=0.05,
+                          **PENDULUM))
+        for tf in (50.0, 200.0)
+    )
+    assert longer < 1.5 * short

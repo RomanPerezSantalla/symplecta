@@ -6,14 +6,17 @@ itself rather than being restated here.
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from helpers import (
     DRIVEN,
+    GRAV,
     NONSEP,
     NONSEP_P0,
     NONSEP_Q0,
     PENDULUM,
     PENDULUM_ANGLE,
+    ROD,
     SHO,
     SHO_P0,
     SHO_Q0,
@@ -109,7 +112,7 @@ def test_implicit_midpoint_converges_at_second_order():
     assert observed_order(hs, errors) == pytest.approx(2, abs=0.25)
 
 
-@pytest.mark.parametrize("name", ["shake", "rattle"])
+@pytest.mark.parametrize("name", ["shake", "rattle", "rattle4"])
 def test_constrained_methods_converge_against_independent_physics(name):
     """Reference is the angle formulation, not a finer run of the same method.
 
@@ -129,11 +132,99 @@ def test_constrained_methods_converge_against_independent_physics(name):
         _final_error(name, PENDULUM, q0, p0, tf, h, exact, tol=1e-12)
         for h in hs
     ]
-    assert observed_order(hs, errors) == pytest.approx(2, abs=0.25)
+    assert observed_order(hs, errors) == pytest.approx(
+        METHODS[name].order, abs=0.25)
+
+
+def _nonsep_reference(tf, drive):
+    """The non-separable problem, solved very tightly by an unrelated method."""
+    def rhs(t, y):
+        return [y[1] * (1 + y[0] ** 2),
+                -(y[1] ** 2 * y[0] + y[0] - drive(t))]
+
+    return solve_ivp(rhs, (0.0, tf), [NONSEP_Q0[0], NONSEP_P0[0]],
+                     method="DOP853", rtol=1e-13, atol=1e-14).y[0, -1]
+
+
+def test_implicit_midpoint4_converges_at_fourth_order():
+    """DOP853 as the reference, since a fine implicit midpoint run is only good
+    to about 1e-9 here, the same size as the errors being measured.
+    """
+    exact = np.array([_nonsep_reference(2.0, lambda t: 0.0)])
+    hs = (0.1, 0.05, 0.025)
+    errors = [
+        _final_error("implicit_midpoint4", NONSEP, NONSEP_Q0, NONSEP_P0, 2.0,
+                     h, exact, tol=1e-13)
+        for h in hs
+    ]
+    assert observed_order(hs, errors) == pytest.approx(4, abs=0.25)
+
+
+# Only Verlet and Yoshida had a time-dependent test, and that is how a force
+# evaluated at the wrong time was caught. These cover the rest.
+DRIVE_A, DRIVE_OMEGA = 3.0, 2.7
+
+
+def _drive(t):
+    return DRIVE_A * np.cos(DRIVE_OMEGA * t)
+
+
+@pytest.mark.parametrize("name", ["rattle", "rattle4"])
+def test_constrained_order_survives_a_time_dependent_force(name):
+    """Reference is the angle formulation again, where the drive is a torque."""
+    tf = 2.0
+
+    def torque(t, th):
+        return np.array([ROD * (_drive(t) * np.cos(th[0])
+                                - GRAV * np.sin(th[0]))])
+
+    th0, pth0 = angle_state()
+    fine = solve((0.0, tf), th0, pth0, method="yoshida6", h=1e-3,
+                 force=torque, mass=ROD**2)
+    q_exact, p_exact = angle_to_cartesian(fine.q[:, -1], fine.p[:, -1])
+
+    def force(t, q):
+        return np.array([_drive(t), -GRAV])
+
+    q0, p0 = pendulum_state()
+    hs = (0.04, 0.02, 0.01)
+    eq, ep = [], []
+    for h in hs:
+        r = solve((0.0, tf), q0, p0, method=name, h=h, tol=1e-13,
+                  force=force, constraints=PENDULUM["constraints"])
+        assert r.success
+        eq.append(np.linalg.norm(r.q[:, -1] - q_exact))
+        ep.append(np.linalg.norm(r.p[:, -1] - p_exact))
+    order = METHODS[name].order
+    assert observed_order(hs, eq) == pytest.approx(order, abs=0.25)
+    assert observed_order(hs, ep) == pytest.approx(order, abs=0.25)
+
+
+@pytest.mark.parametrize("name,hs", [
+    ("implicit_midpoint", (0.025, 0.0125, 0.00625)),
+    ("implicit_midpoint4", (0.1, 0.05, 0.025)),
+])
+def test_general_order_survives_a_time_dependent_hamiltonian(name, hs):
+    """The second order grid is finer on purpose, with a drive this strong its
+    slope is still around 1.2 and 1.9 at coarser steps.
+    """
+    def dHdq(t, q, p):
+        return p**2 * q + q - _drive(t)
+
+    exact = _nonsep_reference(2.0, _drive)
+    errors = []
+    for h in hs:
+        r = solve((0.0, 2.0), NONSEP_Q0, NONSEP_P0, method=name, h=h,
+                  tol=1e-13, dHdq=dHdq, dHdp=NONSEP["dHdp"])
+        assert r.success
+        errors.append(abs(r.q[0, -1] - exact))
+    assert observed_order(hs, errors) == pytest.approx(
+        METHODS[name].order, abs=0.25)
 
 
 def test_every_method_in_the_registry_is_covered():
     """Fail loudly when a new method is added without a convergence test."""
     covered = set(EXPLICIT) | {"yoshida8", "implicit_midpoint",
-                              "shake", "rattle"}
+                              "shake", "rattle", "rattle4",
+                              "implicit_midpoint4"}
     assert covered == set(METHODS)

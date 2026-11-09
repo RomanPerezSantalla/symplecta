@@ -301,6 +301,10 @@ As RATTLE's extra stage costs one more Jacobian evaluation and one small solve p
 there is not much reason to prefer SHAKE since you usually also need the $p$ coordinates. If you don't need them
 at all you could make an argument for using SHAKE but if in doubt, just default to RATTLE.
 
+And if second order is not enough, `rattle4` composes five RATTLE steps into a single fourth-order one, holding both
+constraints just as RATTLE does. How that works, and why there is no fourth-order SHAKE, is explained in the
+[methods document](methods.md).
+
 One caveat applies to both. Everything above is measured at the grid points, which is where the constraints are
 actually enforced. Output requested in between through `t_eval` comes from a spline interpolation.
 Sampling the same pendulum halfway between every pair of grid points:

@@ -319,6 +319,49 @@ class ImplicitMidpoint:
         return floor
 
 
+class _Suzuki4:
+    """
+    Fourth order from a symmetric second-order method, in Suzuki's five
+    substeps. Against the triple jump's three it is about ten times more
+    accurate for the same cost, as its backward substep is much shorter.
+    """
+
+    order = 4
+    _w = 1 / (4 - 4 ** (1 / 3))
+    weights = (_w, _w, 1 - 4 * _w, _w, _w)
+    base_cls = None
+
+    def __init__(self, **options):
+        self.base = self.base_cls(**options)
+
+    def step(self, t, q, p, h, system):
+        for w in self.weights:
+            q, p = self.base.step(t, q, p, w * h, system)
+            t = t + w * h
+        return q, p
+
+
+class Rattle4(_Suzuki4):
+    """
+    Fourth-order RATTLE. There is no SHAKE version: composing SHAKE raises the
+    order of q, but p stays first order.
+    """
+
+    interface = "separable"
+    handles_constraints = True
+    base_cls = Rattle
+
+
+class ImplicitMidpoint4(_Suzuki4):
+    """
+    Fourth-order implicit midpoint.
+    """
+
+    interface = "general"
+    handles_constraints = False
+    base_cls = ImplicitMidpoint
+
+
 METHODS = {
     "symplectic_euler": SymplecticEuler,
     "verlet": VelocityVerlet,
@@ -328,4 +371,6 @@ METHODS = {
     "rattle": Rattle,
     "shake": Shake,
     "implicit_midpoint": ImplicitMidpoint,
+    "rattle4": Rattle4,
+    "implicit_midpoint4": ImplicitMidpoint4,
 }

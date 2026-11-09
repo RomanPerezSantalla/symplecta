@@ -131,6 +131,28 @@ B, C and so on; `yoshida6` and `yoshida8` both use solution A, which are the one
 weights are stored. The middle one is fixed by $\sum_i w_i = 1$ and is computed from the others, which is also
 the check that would catch a mistyped digit.
 
+### Composing the other methods
+
+The composition never needed the base method to be explicit, only symmetric. RATTLE and implicit midpoint both are,
+so the same idea takes them to fourth order, and that is what `rattle4` and `implicit_midpoint4` are.
+
+For these we use Suzuki's five substeps instead of the triple jump's three:
+
+$$
+S_4(h) = S_2(wh)\; S_2(wh)\; S_2(w_0 h)\; S_2(wh)\; S_2(wh), \qquad
+w = \frac{1}{4 - \sqrt[3]{4}} \approx 0.41449, \qquad w_0 = 1 - 4w \approx -0.65796
+$$
+
+Two extra substeps sounds like a worse deal, but the backward substep is now $0.658$ steps long instead of $1.702$,
+and that is mostly what sets the size of the error. For the same cost it comes out about ten times more accurate
+than the triple jump, on both the pendulum and the non-separable test problem. Against the original methods the gain
+is much larger: running the pendulum to $t = 20$ for the same computer time, `rattle` ends with an error of
+$3.0\times10^{-6}$ and `rattle4` with $2.8\times10^{-9}$.
+
+There is no `shake4`, on purpose. Composing SHAKE does make $q$ fourth order, since SHAKE and RATTLE produce the
+same positions, but $p$ stays first order and the hidden constraint is still off by about $0.14$. A composition can
+only improve what each substep already does right, and SHAKE never imposes $G(q)M^{-1}p = 0$ at all.
+
 ## Choosing between them
 
 All five are measured in the test suite, on the harmonic oscillator with $h = 0.05$ integrated to $t = 1000$:

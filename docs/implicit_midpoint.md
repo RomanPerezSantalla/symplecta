@@ -82,6 +82,10 @@ per step, against Verlet's 2 force evaluations. That is the price of dropping se
 the library refuses to run an explicit method on a general system rather than letting you sit and wait for 
 much longer than you would need to.
 
+If you need more accuracy, `implicit_midpoint4` composes five of these steps into one of fourth order (see the
+[methods document](methods.md)). Each step is then about five times as expensive, but on the non-separable test
+problem, for the same number of gradient evaluations, it ends up around three thousand times more accurate.
+
 There is one interaction worth knowing about. If you gave only `hamiltonian` and let the library build the
 partials by finite differences, those partials are accurate to roughly $10^{-11}$, not to machine precision. Evidently,
 a `tol` lower than this cannot be resolved, so the method raises the floor and gives a warning. 
