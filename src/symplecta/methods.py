@@ -16,7 +16,7 @@ def _factor_spd(a):
     Cholesky-factor the multiplier matrix, naming the failure usefully.
     """
     try:
-        return cho_factor(a)
+        return cho_factor(a, check_finite=False)
     except LinAlgError as exc:
         raise ValueError(_RANK_DEFICIENT) from exc
 
@@ -222,7 +222,7 @@ class Shake:
             if _chol is None:
                 lam = lam + _solve_general(con.jac(q1) @ shift, residual)
             else:
-                lam = lam + cho_solve(_chol, residual)
+                lam = lam + cho_solve(_chol, residual, check_finite=False)
             q1 = q_unc - shift @ lam
             residual = con.g(q1)
 
@@ -260,7 +260,7 @@ class Rattle(Shake):
         minv_g1t = np.column_stack([system.velocity(row) for row in g1])
         a = g1 @ minv_g1t
         rhs = g1 @ system.velocity(p1_unc)
-        mu = cho_solve(_factor_spd(a), rhs)
+        mu = cho_solve(_factor_spd(a), rhs, check_finite=False)
         return q1, p1_unc - g1.T @ mu
 
 
@@ -273,8 +273,8 @@ class ImplicitMidpoint:
     interface = "general"
     handles_constraints = False
 
-    def __init__(self, tol: float = 1e-12, max_iter: int = 50):
-        if tol <= 0:
+    def __init__(self, tol: float | None = None, max_iter: int = 50):
+        if tol is not None and tol <= 0:
             raise ValueError(f"tol must be positive, got {tol!r}")
         if max_iter < 1:
             raise ValueError(f"max_iter must be at least 1, got {max_iter!r}")
@@ -304,18 +304,23 @@ class ImplicitMidpoint:
         """
         `tol`, floored at what finite-difference partials can deliver.
         """
-        if not getattr(system, "numerical_gradients", False):
-            return self.tol
-        floor = system.fd_rel_step ** 2
-        if self.tol >= floor:
-            return self.tol
-        warnings.warn(
-            f"dHdq/dHdp are finite differences of `hamiltonian`, accurate to "
-            f"about {floor:.1e} and tol={self.tol:.1e} is below that. "
-            f"Provide exact dHdq/dHdp for a solve within tol.",
-            RuntimeWarning,
-            stacklevel=3,
-        )
+        if self.tol is None:
+            if not getattr(system, "numerical_gradients", False):
+                return 1e-12
+            floor = system.fd_rel_step ** 2
+        else:
+            if not getattr(system, "numerical_gradients", False):
+                return self.tol
+            floor = system.fd_rel_step ** 2
+            if self.tol >= floor:
+                return self.tol
+            warnings.warn(
+                f"dHdq/dHdp are finite differences of `hamiltonian`, accurate to "
+                f"about {floor:.1e} and tol={self.tol:.1e} is below that. "
+                f"Provide exact dHdq/dHdp for a solve within tol.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
         return floor
 
 

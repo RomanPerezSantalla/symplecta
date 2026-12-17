@@ -4,10 +4,10 @@ Fixed-step symplectic and geometric integrators for Hamiltonian systems, in pure
 
 If you have integrated an orbit or a pendulum for a long time with a general-purpose solver, you will have seen
 the energy slowly climb or decay even though there is no driving or dampening. That is not a bug in the
-solver, and it does not go away by taking smaller steps, it is what a method that does not respect the structure
-of Hamilton's equations does. The methods here respect the structure, and their energy error stays in a band instead of
-drifting. That bound needs a small enough step, and it holds over runs far longer than you are likely to need,
-but not forever, the round-off error keeps accumulating.
+solver, and it is never completely fixed by taking smaller steps, as the drift never stops growing.
+This is what a method that does not respect the structure of Hamilton's equations does. The methods here respect 
+the structure, and their energy error stays in a band instead of drifting. That bound needs a small enough step, 
+and it holds over runs far longer than you are likely to need, but not forever, the round-off error keeps accumulating.
 
 `scipy.integrate.solve_ivp` ships only general-purpose adaptive solvers (RK45, RK23, DOP853, Radau, BDF, LSODA)
 and none of them are symplectic. We try to fill that gap while keeping a similar structure to scipy for ease of use.
@@ -117,6 +117,8 @@ papers.
 - [Constraint methods][constraints-doc] — Lagrange multipliers from the action, then SHAKE and RATTLE and
   what separates them.
 - [Implicit midpoint][midpoint-doc] — what to do when the Hamiltonian does not split.
+- [Symplectic versus adaptive][versus-doc] — where a fixed-step symplectic method beats scipy's best adaptive
+  solver, and where it does not.
 
 ## Design decisions
 
@@ -187,3 +189,4 @@ MIT
 [methods-doc]: https://github.com/RomanPerezSantalla/symplecta/blob/main/docs/methods.md
 [constraints-doc]: https://github.com/RomanPerezSantalla/symplecta/blob/main/docs/constraints.md
 [midpoint-doc]: https://github.com/RomanPerezSantalla/symplecta/blob/main/docs/implicit_midpoint.md
+[versus-doc]: https://github.com/RomanPerezSantalla/symplecta/blob/main/docs/symplectic_versus_adaptive.md

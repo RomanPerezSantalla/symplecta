@@ -4,6 +4,8 @@ A non-symplectic method of the same order would pass every convergence test
 in `test_convergence.py` and fail everything here.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -17,8 +19,9 @@ from helpers import (
     energy_band,
     observed_order,
 )
+from symplecta import GeneralSystem
 from symplecta import solve_symplectic_ivp as solve
-from symplecta.methods import METHODS
+from symplecta.methods import METHODS, ImplicitMidpoint
 
 EXPLICIT = ["symplectic_euler", "verlet", "yoshida4", "yoshida6", "yoshida8"]
 # the band reaches round-off at the order the method converges at, so the
@@ -146,3 +149,50 @@ def test_finite_difference_gradients_match_exact_ones():
                    hamiltonian=NONSEP["hamiltonian"])
     assert np.allclose(exact.q, approx.q, atol=1e-8)
     assert np.allclose(exact.p, approx.p, atol=1e-8)
+
+
+def _fd_warnings(**kwargs):
+    """The finite-difference warnings from a short run.
+
+    "always", or Python shows a repeated warning once and a test that should
+    fail could pass.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve((0.0, 0.1), NONSEP_Q0, NONSEP_P0, h=0.01, **kwargs)
+    return [w for w in caught if "finite differences" in str(w.message)]
+
+
+@pytest.mark.parametrize("name", ["implicit_midpoint", "implicit_midpoint4"])
+def test_the_convenience_path_does_not_warn_by_default(name):
+    """Regression: the default tol was below what finite differences can reach,
+    so the README's own example warned on every run.
+    """
+    assert not _fd_warnings(method=name, hamiltonian=NONSEP["hamiltonian"])
+
+
+def test_asking_for_a_tol_finite_differences_cannot_reach_still_warns():
+    found = _fd_warnings(method="implicit_midpoint", tol=1e-12,
+                         hamiltonian=NONSEP["hamiltonian"])
+    assert found
+
+
+def test_a_reused_instance_still_knows_tol_was_never_chosen():
+    """Regression: a run with exact partials wrote the default back onto the
+    instance, and from then on it warned as though 1e-12 had been asked for.
+    """
+    m = ImplicitMidpoint()
+    assert not _fd_warnings(method=m, dHdq=NONSEP["dHdq"], dHdp=NONSEP["dHdp"])
+    assert not _fd_warnings(method=m, hamiltonian=NONSEP["hamiltonian"])
+    assert m.tol is None
+
+
+def test_the_default_tol_depends_on_the_partials():
+    """Exact partials keep 1e-12. Only finite differences get the looser floor,
+    so a default meant for them does not loosen every other solve too.
+    """
+    exact = GeneralSystem(dHdq=NONSEP["dHdq"], dHdp=NONSEP["dHdp"])
+    numerical = GeneralSystem(hamiltonian=NONSEP["hamiltonian"])
+    m = ImplicitMidpoint()
+    assert m._effective_tol(exact) == 1e-12
+    assert m._effective_tol(numerical) == pytest.approx(numerical.fd_rel_step ** 2)

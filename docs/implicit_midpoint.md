@@ -88,7 +88,8 @@ problem, for the same number of gradient evaluations, it ends up around three th
 
 There is one interaction worth knowing about. If you gave only `hamiltonian` and let the library build the
 partials by finite differences, those partials are accurate to roughly $10^{-11}$, not to machine precision. Evidently,
-a `tol` lower than this cannot be resolved, so the method raises the floor and gives a warning. 
+a `tol` lower than this cannot be resolved, so the method raises the floor and gives a warning. If no `tol` was given,
+the method raises the floor without the warning, or in the case of exact partials, it defaults to $10^{-12}$.
 If you need a lower tolerance you are going to have to give the exact `dHdq` and `dHdp`.
 
 ## Notation in the code

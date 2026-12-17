@@ -319,7 +319,7 @@ class SeparableSystem:
         """
         if self._chol is None:
             return p / self._m
-        return cho_solve(self._chol, p)
+        return cho_solve(self._chol, p, check_finite=False)
 
     @property
     def tracks_energy(self) -> bool:
@@ -532,15 +532,32 @@ def solve_symplectic_ivp(
     hamiltonian : callable ``H(t, q, p) -> float``, optional
         The general-form Hamiltonian. Reports energy and calculates dHdq / dHdp if missing.
     method : str or object
-        ``'symplectic_euler'`` | ``'verlet'`` | ``'yoshida4'`` | ``'rattle'`` | ``'shake'`` | ``'implicit_midpoint'``,
-         or an integrator instance.
+        ``'symplectic_euler'`` | ``'verlet'`` | ``'yoshida4'`` | ``'yoshida6'`` | ``'yoshida8'`` | ``'shake'`` |
+        ``'rattle'`` | ``'rattle4'`` | ``'implicit_midpoint'`` | ``'implicit_midpoint4'``, or an integrator instance.
     h, n_steps : float or int
         Fixed step size, or number of steps across ``t_span``. Exactly one of the two.
     constraints : dict or `Constraints`, optional
         ``{'g': callable, 'jac': callable}``, assembled into a `Constraints` on the resulting system.
-        Required for RATTLE/SHAKE, error for every other method.
+        Required for SHAKE, RATTLE and rattle4, an error for every other method.
     t_eval : array_like, optional
         Output times.
+    **options
+        Passed to the method when ``method`` is a name. With an instance,
+        configure the instance instead. An option the method does not take is
+        an error.
+
+        * ``'symplectic_euler'``: ``variant='pq'`` (kick first) or ``'qp'``
+          (drift first).
+        * ``'shake'``, ``'rattle'``, ``'rattle4'``: ``tol=1e-10``, how close
+          to zero the constraints must get; ``max_iter=50``; ``newton='frozen'``
+          (Jacobian held at the start of the step, Cholesky) or ``'exact'``
+          (Jacobian re-evaluated, LU).
+        * ``'implicit_midpoint'``, ``'implicit_midpoint4'``: ``tol``, how far
+          the iterate may still move when it is accepted, 1e-12 by default, or
+          what finite differences can reach when only ``hamiltonian`` is
+          given; ``max_iter=50``.
+
+        The other methods take no options.
 
     Returns
     -------
